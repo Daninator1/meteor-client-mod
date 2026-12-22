@@ -90,7 +90,7 @@ public class ChatUtils {
     }
 
     public static void infoPrefix(String prefix, String message, Object... args) {
-        sendMsg(0, prefix, ChatFormatting.LIGHT_PURPLE, ChatFormatting.GRAY, message, args);
+        sendMsg(0, prefix, ChatFormatting.DARK_RED, ChatFormatting.GRAY, message, args);
     }
 
     // Warning
@@ -100,7 +100,7 @@ public class ChatUtils {
     }
 
     public static void warningPrefix(String prefix, String message, Object... args) {
-        sendMsg(0, prefix, ChatFormatting.LIGHT_PURPLE, ChatFormatting.YELLOW, message, args);
+        sendMsg(0, prefix, ChatFormatting.DARK_RED, ChatFormatting.YELLOW, message, args);
     }
 
     // Error
@@ -110,7 +110,7 @@ public class ChatUtils {
     }
 
     public static void errorPrefix(String prefix, String message, Object... args) {
-        sendMsg(0, prefix, ChatFormatting.LIGHT_PURPLE, ChatFormatting.RED, message, args);
+        sendMsg(0, prefix, ChatFormatting.DARK_RED, ChatFormatting.RED, message, args);
     }
 
     // Misc
@@ -120,7 +120,7 @@ public class ChatUtils {
     }
 
     public static void sendMsg(String prefix, Component message) {
-        sendMsg(0, prefix, ChatFormatting.LIGHT_PURPLE, message);
+        sendMsg(0, prefix, ChatFormatting.DARK_RED, message);
     }
 
     public static void sendMsg(ChatFormatting color, String message, Object... args) {

@@ -21,6 +21,7 @@ import net.minecraft.client.server.LanServer;
 import net.minecraft.network.chat.Component;
 
 import java.io.IOException;
+import java.util.Locale;
 
 import static meteordevelopment.meteorclient.MeteorClient.mc;
 
@@ -57,7 +58,7 @@ public class PlayStatusServerEntry extends ServerSelectionList.NetworkServerEntr
 
     private void registerHead(PlayerHeadTexture headTexture) {
         mc.getTextureManager().registerProvider(
-            MeteorClient.identifier(this.serverData.getMotd().toLowerCase()),
+            MeteorClient.identifier(this.serverData.getMotd().toLowerCase(Locale.ROOT)),
             new ExternalTextureProvider(headTexture, (identifier, path) -> {})
         );
     }
@@ -72,7 +73,7 @@ public class PlayStatusServerEntry extends ServerSelectionList.NetworkServerEntr
             graphics.text(this.minecraft.font, this.serverData.getAddress(), getContentX() + 32 + 3, getContentY() + 12 + 11, -13619152);
         }
 
-        graphics.blit(GuiPipeline.TEXTURED, MeteorClient.identifier(this.serverData.getMotd().toLowerCase()), getContentX(), getContentY(), 0, 0, 32, 32, 32, 32);
+        graphics.blit(GuiPipeline.TEXTURED, MeteorClient.identifier(this.serverData.getMotd().toLowerCase(Locale.ROOT)), getContentX(), getContentY(), 0, 0, 32, 32, 32, 32);
     }
 
     @Override

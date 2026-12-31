@@ -52,7 +52,9 @@ public class ServerFeaturesTab extends Tab {
                     .name("server")
                     .description("The server to use for play status.")
                     .onChanged(server -> {
-                        PlayStatus.get().server = server;
+                        var playStatus = PlayStatus.get();
+                        playStatus.server = server;
+                        playStatus.onSettingsChanged();
                         ServerSync.get().server = server;
                     })
                     .onModuleActivated(stringSetting -> {
@@ -67,7 +69,9 @@ public class ServerFeaturesTab extends Tab {
                     .name("api-key")
                     .description("The API key to use for the server.")
                     .onChanged(apiKey -> {
-                        PlayStatus.get().apiKey = apiKey;
+                        var playStatus = PlayStatus.get();
+                        playStatus.apiKey = apiKey;
+                        playStatus.onSettingsChanged();
                         ServerSync.get().apiKey = apiKey;
                     })
                     .onModuleActivated(stringSetting -> {
@@ -84,7 +88,11 @@ public class ServerFeaturesTab extends Tab {
                     .name("enabled")
                     .description("Whether to enable sending/receiving play status.")
                     .defaultValue(false)
-                    .onChanged(enabled -> PlayStatus.get().enabled = enabled)
+                    .onChanged(enabled -> {
+                        var playStatus = PlayStatus.get();
+                        playStatus.enabled = enabled;
+                        playStatus.onSettingsChanged();
+                    })
                     .onModuleActivated(booleanSetting -> booleanSetting.set(PlayStatus.get().enabled))
                     .build()
             );
@@ -93,7 +101,11 @@ public class ServerFeaturesTab extends Tab {
                 new StringSetting.Builder()
                     .name("name")
                     .description("Your name.")
-                    .onChanged(name -> PlayStatus.get().name = name)
+                    .onChanged(name -> {
+                        var playStatus = PlayStatus.get();
+                        playStatus.name = name;
+                        playStatus.onSettingsChanged();
+                    })
                     .onModuleActivated(stringSetting -> stringSetting.set(PlayStatus.get().name))
                     .build()
             );

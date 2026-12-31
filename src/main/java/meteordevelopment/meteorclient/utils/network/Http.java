@@ -20,7 +20,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Date;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -125,10 +128,31 @@ public class Http {
         }
 
         private <T> HttpResponse<T> _sendResponse(String accept, HttpResponse.BodyHandler<T> responseBodyHandler) {
+            return _sendResponse(accept, responseBodyHandler, null);
+        }
+
+        private <T> HttpResponse<T> _sendResponse(String accept, HttpResponse.BodyHandler<T> responseBodyHandler, @Nullable Duration fullResponseTimeout) {
             builder.header("Accept", accept);
             if (method != null) builder.method(method.name(), HttpRequest.BodyPublishers.noBody());
+            if (fullResponseTimeout != null) builder.timeout(fullResponseTimeout);
 
             HttpRequest request = builder.build();
+
+            if (fullResponseTimeout != null) {
+                var response = CLIENT.sendAsync(request, responseBodyHandler);
+                try {
+                    return response.get(fullResponseTimeout.toNanos(), TimeUnit.NANOSECONDS);
+                } catch (InterruptedException e) {
+                    response.cancel(true);
+                    Thread.currentThread().interrupt();
+                    exceptionHandler.accept(e);
+                    return new FailedHttpResponse<>(request, e);
+                } catch (TimeoutException | ExecutionException e) {
+                    response.cancel(true);
+                    exceptionHandler.accept(e);
+                    return new FailedHttpResponse<>(request, e);
+                }
+            }
 
             try {
                 return CLIENT.send(request, responseBodyHandler);
@@ -150,6 +174,11 @@ public class Http {
 
         public HttpResponse<Void> sendResponse() {
             return _sendResponse("*/*", HttpResponse.BodyHandlers.discarding());
+        }
+
+        /** Sends a request with a deadline that also covers consuming its response body. */
+        public HttpResponse<Void> sendResponse(Duration fullResponseTimeout) {
+            return _sendResponse("*/*", HttpResponse.BodyHandlers.discarding(), fullResponseTimeout);
         }
 
         @Nullable

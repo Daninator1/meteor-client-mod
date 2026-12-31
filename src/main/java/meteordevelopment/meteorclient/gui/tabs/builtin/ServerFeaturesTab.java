@@ -53,11 +53,11 @@ public class ServerFeaturesTab extends Tab {
                     .description("The server to use for play status.")
                     .onChanged(server -> {
                         PlayStatus.get().server = server;
-                        ServerSync.get().server = server;
+                        ServerSync.get().setServer(server);
                     })
                     .onModuleActivated(stringSetting -> {
                         stringSetting.set(PlayStatus.get().server);
-                        stringSetting.set(ServerSync.get().server);
+                        stringSetting.set(ServerSync.get().server());
                     })
                     .build()
             );
@@ -68,11 +68,11 @@ public class ServerFeaturesTab extends Tab {
                     .description("The API key to use for the server.")
                     .onChanged(apiKey -> {
                         PlayStatus.get().apiKey = apiKey;
-                        ServerSync.get().apiKey = apiKey;
+                        ServerSync.get().setApiKey(apiKey);
                     })
                     .onModuleActivated(stringSetting -> {
                         stringSetting.set(PlayStatus.get().apiKey);
-                        stringSetting.set(ServerSync.get().apiKey);
+                        stringSetting.set(ServerSync.get().apiKey());
                     })
                     .build()
             );
@@ -116,8 +116,8 @@ public class ServerFeaturesTab extends Tab {
                     .name("enabled")
                     .description("Whether to enable server syncing.")
                     .defaultValue(false)
-                    .onChanged(enabled -> ServerSync.get().enabled = enabled)
-                    .onModuleActivated(booleanSetting -> booleanSetting.set(ServerSync.get().enabled))
+                    .onChanged(enabled -> ServerSync.get().setEnabled(enabled))
+                    .onModuleActivated(booleanSetting -> booleanSetting.set(ServerSync.get().connection() != null))
                     .build()
             );
         }

@@ -95,23 +95,23 @@ public class OnlineServerEntryMixin {
 
     @Inject(method = "extractContent", at = @At("TAIL"))
     private void onExtractContent(final GuiGraphicsExtractor graphics, final boolean hovered, CallbackInfo ci) {
-        if (!ServerSync.get().enabled) return;
+        ServerSync.Connection connection = ServerSync.get().connection();
+        ISyncedServerData data = (ISyncedServerData) this.serverData;
+        if (connection == null || !data.meteor$isOwnedBy(connection.scope())) return;
 
         var thisServerEntry = ((ServerSelectionList.OnlineServerEntry) (Object) this);
         int mouseX = graphics.mouseX();
         int mouseY = graphics.mouseY();
 
-        if (((ISyncedServerData) this.serverData).meteor$getId() != null) {
-            int i = thisServerEntry.getContentX() + thisServerEntry.getContentWidth() - 10 - 5;
-            int yOffset = 10;
-            int width = 10;
-            int height = 10;
+        int i = thisServerEntry.getContentX() + thisServerEntry.getContentWidth() - 10 - 5;
+        int yOffset = 10;
+        int width = 10;
+        int height = 10;
 
-            graphics.blit(GuiPipeline.TEXTURED, MeteorClient.identifier("textures/cloud.png"), i, thisServerEntry.getY() + yOffset, 0f, 0f, width, height, 32, 32, 32, 32);
+        graphics.blit(GuiPipeline.TEXTURED, MeteorClient.identifier("textures/cloud.png"), i, thisServerEntry.getY() + yOffset, 0f, 0f, width, height, 32, 32, 32, 32);
 
-            if (mouseX >= i && mouseX <= i + width && mouseY >= thisServerEntry.getY() + yOffset && mouseY <= thisServerEntry.getY() + height + yOffset) {
-                graphics.setTooltipForNextFrame(Component.literal("Server synced"), mouseX, mouseY);
-            }
+        if (mouseX >= i && mouseX <= i + width && mouseY >= thisServerEntry.getY() + yOffset && mouseY <= thisServerEntry.getY() + height + yOffset) {
+            graphics.setTooltipForNextFrame(Component.literal(data.meteor$isSyncPending() ? "Server sync pending" : "Server synced"), mouseX, mouseY);
         }
     }
 }

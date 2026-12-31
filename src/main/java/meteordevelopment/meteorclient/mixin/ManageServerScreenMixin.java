@@ -8,7 +8,6 @@ package meteordevelopment.meteorclient.mixin;
 import it.unimi.dsi.fastutil.booleans.BooleanConsumer;
 import meteordevelopment.meteorclient.mixininterface.ISyncedServerData;
 import meteordevelopment.meteorclient.systems.friends.ServerSync;
-import meteordevelopment.meteorclient.utils.misc.SyncedServerInfo;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Checkbox;
 import net.minecraft.client.gui.components.EditBox;
@@ -25,8 +24,6 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-
-import java.util.UUID;
 
 @Mixin(ManageServerScreen.class)
 public class ManageServerScreenMixin extends Screen {
@@ -54,9 +51,14 @@ public class ManageServerScreenMixin extends Screen {
                 .build()
         );
 
-        if (ServerSync.get().enabled) {
-            if (((ISyncedServerData) this.serverData).meteor$getId() != null) {
-                var syncedText = "✅ Synced";
+        ServerSync.Connection connection = ServerSync.get().connection();
+        if (connection != null) {
+            ISyncedServerData data = (ISyncedServerData) this.serverData;
+            if (data.meteor$getId() != null) {
+                String syncedText;
+                if (data.meteor$getSyncScope() == null) syncedText = "Sync unverified";
+                else if (!data.meteor$isOwnedBy(connection.scope())) syncedText = "Other sync account";
+                else syncedText = data.meteor$isSyncPending() ? "Sync pending" : "✅ Synced";
                 this.addRenderableWidget(
                     new StringWidget(
                         this.width / 2 + 104,
@@ -95,18 +97,6 @@ public class ManageServerScreenMixin extends Screen {
         target = "Lit/unimi/dsi/fastutil/booleans/BooleanConsumer;accept(Z)V"
     ))
     private void onAddAndClose(CallbackInfo info) {
-        ServerSync sync = ServerSync.get();
-        if (!sync.enabled) return;
-
-        ISyncedServerData syncedData = (ISyncedServerData) this.serverData;
-        UUID id = syncedData.meteor$getId();
-        if (id == null && !this.syncWithServer) return;
-
-        if (id == null) {
-            id = UUID.randomUUID();
-            syncedData.meteor$setId(id);
-        }
-
-        sync.addOrUpdateServer(new SyncedServerInfo(id, this.serverData.name, this.serverData.ip));
+        ServerSync.get().addOrUpdateServer(this.serverData, this.syncWithServer);
     }
 }

@@ -60,7 +60,7 @@ public class ServerSelectionListMixin extends ObjectSelectionList<ServerSelectio
         String ownName = mc.getUser().getName();
         var visibleEntries = new ArrayList<PlayStatusServerEntry>();
         for (PlayStatusEntry status : playStatusEntries) {
-            if (ownName.equalsIgnoreCase(status.playerName)) continue;
+            if (status.isOwnPlayer(ownName)) continue;
             visibleEntries.add(new PlayStatusServerEntry(this.screen, new LanServer(status.playerName, status.server), status.name));
         }
 

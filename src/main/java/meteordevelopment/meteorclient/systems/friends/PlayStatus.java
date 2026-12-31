@@ -5,6 +5,7 @@
 
 package meteordevelopment.meteorclient.systems.friends;
 
+import com.google.gson.JsonElement;
 import meteordevelopment.meteorclient.events.game.GameJoinedEvent;
 import meteordevelopment.meteorclient.events.game.GameLeftEvent;
 import meteordevelopment.meteorclient.events.world.TickEvent;
@@ -18,6 +19,7 @@ import meteordevelopment.meteorclient.utils.network.MeteorExecutor;
 import meteordevelopment.meteorclient.utils.world.TickRate;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.nbt.CompoundTag;
+import org.jspecify.annotations.Nullable;
 
 import static meteordevelopment.meteorclient.MeteorClient.LOG;
 import static meteordevelopment.meteorclient.MeteorClient.mc;
@@ -101,19 +103,29 @@ public class PlayStatus extends System<PlayStatus> {
 
     public PlayStatusEntry[] fetchPlayStatusEntries() {
         try {
-            PlayStatusEntry[] response = Http
+            JsonElement response = Http
                 .get(server + "/playstatus")
                 .apiKey(this.apiKey)
-                .sendJson(PlayStatusEntry[].class);
+                .sendJson(JsonElement.class);
 
-            if (response == null) return new PlayStatusEntry[0];
-
-            return response;
+            return PlayStatusEntry.parseResponse(response);
         } catch (Exception e) {
             LOG.error(e.getMessage());
         }
 
         return new PlayStatusEntry[0];
+    }
+
+    @Nullable
+    public static String getCurrentServerKey() {
+        // The wire format only has a save folder name for local worlds and "realms" for all Realms.
+        // Neither identifies a shared session, so only match servers reported by address.
+        if (mc.level == null || mc.isLocalServer()) return null;
+
+        var currentServer = mc.getCurrentServer();
+        if (currentServer == null || currentServer.isRealm() || currentServer.ip.isBlank()) return null;
+
+        return currentServer.ip;
     }
 
     private void sendOwnPlayStatus() {

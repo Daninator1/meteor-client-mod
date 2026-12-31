@@ -8,7 +8,6 @@ package meteordevelopment.meteorclient.systems.hud.elements;
 import meteordevelopment.meteorclient.settings.*;
 import meteordevelopment.meteorclient.systems.friends.PlayStatus;
 import meteordevelopment.meteorclient.systems.hud.*;
-import meteordevelopment.meteorclient.utils.Utils;
 import meteordevelopment.meteorclient.utils.misc.PlayStatusEntry;
 import meteordevelopment.meteorclient.utils.render.color.Color;
 import meteordevelopment.meteorclient.utils.render.color.SettingColor;
@@ -115,21 +114,19 @@ public class PlayStatusHud extends HudElement {
         double width = renderer.textWidth("Play Status:", shadow.get(), getScale());
         double height = renderer.textHeight(shadow.get(), getScale());
 
-        if (mc.level == null) {
+        PlayStatus playStatus = PlayStatus.get();
+        String currentServer = PlayStatus.getCurrentServerKey();
+        if (!playStatus.enabled || currentServer == null) {
             setSize(width, height);
             return;
         }
 
-        for (PlayStatusEntry playStatusEntry : PlayStatus.get().playStatusEntries) {
-            if (playStatusEntry.playerName.equals(mc.player != null ? mc.player.getName().getString() : null)) continue;
-            if (!playStatusEntry.server.equals(Utils.getWorldName())) continue;
+        String ownPlayerName = mc.getUser().getName();
+        for (PlayStatusEntry playStatusEntry : playStatus.playStatusEntries) {
+            if (!playStatusEntry.isFriendOnServer(currentServer, ownPlayerName)) continue;
 
             String playerText = String.format("%s (%s)", playStatusEntry.playerName, playStatusEntry.name);
-            String positionText = String.format("%.0f, %.0f, %.0f (%s)",
-                playStatusEntry.position.x,
-                playStatusEntry.position.y,
-                playStatusEntry.position.z,
-                playStatusEntry.dimension);
+            String positionText = playStatusEntry.formatPosition();
 
             width = Math.max(width, renderer.textWidth(String.format("%s %s", playerText, positionText), shadow.get(), getScale()));
             height += renderer.textHeight(shadow.get(), getScale()) + 2;
@@ -148,13 +145,15 @@ public class PlayStatusHud extends HudElement {
 
         renderer.text("Play Status:", x + border.get() + alignX(renderer.textWidth("Players:", shadow.get(), getScale()), alignment.get()), y, secondaryColor.get(), shadow.get(), getScale());
 
-        if (mc.level == null) return;
-        if (!PlayStatus.get().enabled) return;
+        PlayStatus playStatus = PlayStatus.get();
+        String currentServer = PlayStatus.getCurrentServerKey();
+        if (!playStatus.enabled || currentServer == null) return;
+
         double spaceWidth = renderer.textWidth(" ", shadow.get(), getScale());
 
-        for (PlayStatusEntry playStatusEntry : PlayStatus.get().playStatusEntries) {
-            if (playStatusEntry.playerName.equals(mc.player != null ? mc.player.getName().getString() : null)) continue;
-            if (!playStatusEntry.server.equals(Utils.getWorldName())) continue;
+        String ownPlayerName = mc.getUser().getName();
+        for (PlayStatusEntry playStatusEntry : playStatus.playStatusEntries) {
+            if (!playStatusEntry.isFriendOnServer(currentServer, ownPlayerName)) continue;
 
             String playerText = String.format("%s (%s)", playStatusEntry.playerName, playStatusEntry.name);
             Color color = primaryColor.get();
@@ -162,11 +161,7 @@ public class PlayStatusHud extends HudElement {
             double width = renderer.textWidth(playerText, shadow.get(), getScale());
             width += spaceWidth;
 
-            String positionText = String.format("%.0f, %.0f, %.0f (%s)",
-                playStatusEntry.position.x,
-                playStatusEntry.position.y,
-                playStatusEntry.position.z,
-                playStatusEntry.dimension);
+            String positionText = playStatusEntry.formatPosition();
             width += renderer.textWidth(positionText, shadow.get(), getScale());
 
             double x = this.x + border.get() + alignX(width, alignment.get());

@@ -5,6 +5,7 @@
 
 package meteordevelopment.meteorclient.systems.friends;
 
+import com.google.gson.JsonElement;
 import meteordevelopment.meteorclient.events.game.GameJoinedEvent;
 import meteordevelopment.meteorclient.events.game.GameLeftEvent;
 import meteordevelopment.meteorclient.events.world.TickEvent;
@@ -18,18 +19,20 @@ import meteordevelopment.meteorclient.utils.network.Http;
 import meteordevelopment.meteorclient.utils.network.MeteorExecutor;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.nbt.CompoundTag;
+import org.jspecify.annotations.Nullable;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import static meteordevelopment.meteorclient.MeteorClient.LOG;
 import static meteordevelopment.meteorclient.MeteorClient.mc;
 
 public class PlayStatus extends System<PlayStatus> {
-    private static final Duration WRITE_TIMEOUT = Duration.ofSeconds(5);
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(5);
     private static final PlayStatusEntry[] NO_ENTRIES = new PlayStatusEntry[0];
 
     public boolean enabled = false;
@@ -43,6 +46,7 @@ public class PlayStatus extends System<PlayStatus> {
     private boolean joined;
     private boolean fetching;
     private long nextUpdate;
+    private long readGeneration;
 
     // The writer uses the latest snapshot only. Session changes drop queued heartbeats
     // and force a DELETE for the last attempted POST before publishing a new session.
@@ -83,6 +87,7 @@ public class PlayStatus extends System<PlayStatus> {
         this.server = tag.getStringOr("server", this.server);
         this.apiKey = tag.getStringOr("apiKey", this.apiKey);
         this.updateIntervalInSeconds = tag.getIntOr("updateInterval", this.updateIntervalInSeconds);
+        onSettingsChanged();
         return this;
     }
 
@@ -101,12 +106,13 @@ public class PlayStatus extends System<PlayStatus> {
     public void onSettingsChanged() {
         if (session != null && (!enabled || !session.equals(new Session(server, apiKey, name)))) {
             changeSession(null);
+        } else {
+            readGeneration++;
         }
     }
 
     @EventHandler
     private void onTick(TickEvent.Post event) {
-        onSettingsChanged();
         if (!joined || !enabled || server.isBlank() || mc.player == null || mc.level == null) return;
 
         long now = java.lang.System.nanoTime();
@@ -129,6 +135,7 @@ public class PlayStatus extends System<PlayStatus> {
     }
 
     private void changeSession(Session next) {
+        if (next == null) readGeneration++;
         playStatusEntries = NO_ENTRIES;
         synchronized (writeLock) {
             session = next;
@@ -149,25 +156,48 @@ public class PlayStatus extends System<PlayStatus> {
         });
     }
 
-    public PlayStatusEntry[] fetchPlayStatusEntries() {
-        return fetchPlayStatusEntries(server, apiKey);
+    public void fetchPlayStatusEntriesAsync(Consumer<PlayStatusEntry[]> onResult) {
+        String server = this.server;
+        String apiKey = this.apiKey;
+        long generation = this.readGeneration;
+
+        MeteorExecutor.execute(() -> {
+            PlayStatusEntry[] entries = fetchPlayStatusEntries(server, apiKey);
+            mc.execute(() -> {
+                if (this.enabled && generation == readGeneration) {
+                    onResult.accept(entries);
+                }
+            });
+        });
     }
 
-    public PlayStatusEntry[] fetchPlayStatusEntries(String server, String apiKey) {
+    private PlayStatusEntry[] fetchPlayStatusEntries(String server, String apiKey) {
+        if (server.isBlank()) return NO_ENTRIES;
+
         try {
-            PlayStatusEntry[] response = Http
+            JsonElement response = Http
                 .get(server + "/playstatus")
                 .apiKey(apiKey)
-                .sendJson(PlayStatusEntry[].class);
+                .sendJson(JsonElement.class, REQUEST_TIMEOUT);
 
-            if (response == null) return new PlayStatusEntry[0];
-
-            return response;
+            return PlayStatusEntry.parseResponse(response);
         } catch (Exception e) {
             LOG.error(e.getMessage());
         }
 
-        return new PlayStatusEntry[0];
+        return NO_ENTRIES;
+    }
+
+    @Nullable
+    public static String getCurrentServerKey() {
+        // The wire format only has a save folder name for local worlds and "realms" for all Realms.
+        // Neither identifies a shared session, so only match servers reported by address.
+        if (mc.level == null || mc.isLocalServer()) return null;
+
+        var currentServer = mc.getCurrentServer();
+        if (currentServer == null || currentServer.isRealm() || currentServer.ip.isBlank()) return null;
+
+        return currentServer.ip;
     }
 
     // Called with writeLock held. HTTP runs after releasing the lock.
@@ -216,7 +246,7 @@ public class PlayStatus extends System<PlayStatus> {
 
     private void sendWrite(String action, Supplier<Http.Request> request, Session target) {
         try {
-            var response = request.get().apiKey(target.apiKey()).ignoreExceptions().sendResponse(WRITE_TIMEOUT);
+            var response = request.get().apiKey(target.apiKey()).ignoreExceptions().sendResponse(REQUEST_TIMEOUT);
             if (response instanceof FailedHttpResponse<?> failure) {
                 LOG.warn("Could not {} Play Status ({})", action, failure.exception().getClass().getSimpleName());
                 return;

@@ -213,6 +213,13 @@ public class Http {
             return _send("application/json", JsonBodyHandler.ofJson(GSON, type));
         }
 
+        @Nullable
+        public <T> T sendJson(Type type, Duration fullResponseTimeout) {
+            // Java 25's request timeout does not cover a stalled response body.
+            HttpResponse<String> response = _sendResponse("application/json", HttpResponse.BodyHandlers.ofString(), fullResponseTimeout);
+            return response.statusCode() == SUCCESS ? GSON.fromJson(response.body(), type) : null;
+        }
+
         public <T> HttpResponse<T> sendJsonResponse(Type type) {
             return _sendResponse("*/*", JsonBodyHandler.ofJson(GSON, type));
         }

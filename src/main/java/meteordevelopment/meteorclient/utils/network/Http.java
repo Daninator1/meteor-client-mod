@@ -176,6 +176,11 @@ public class Http {
             return _sendResponse("*/*", HttpResponse.BodyHandlers.discarding());
         }
 
+        /** Sends a request with a deadline that also covers consuming its response body. */
+        public HttpResponse<Void> sendResponse(Duration fullResponseTimeout) {
+            return _sendResponse("*/*", HttpResponse.BodyHandlers.discarding(), fullResponseTimeout);
+        }
+
         @Nullable
         public InputStream sendInputStream() {
             return _send("*/*", HttpResponse.BodyHandlers.ofInputStream());

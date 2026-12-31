@@ -11,7 +11,6 @@ import meteordevelopment.meteorclient.systems.friends.PlayStatus;
 import meteordevelopment.meteorclient.utils.misc.PlayStatusEntry;
 import meteordevelopment.meteorclient.utils.misc.PlayStatusSeparatorEntry;
 import meteordevelopment.meteorclient.utils.misc.PlayStatusServerEntry;
-import meteordevelopment.meteorclient.utils.network.MeteorExecutor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
@@ -63,10 +62,7 @@ public class ServerSelectionListMixin extends ObjectSelectionList<ServerSelectio
         PlayStatus playStatus = PlayStatus.get();
         if (!playStatus.enabled) return;
 
-        MeteorExecutor.execute(() -> {
-            PlayStatusEntry[] entries = playStatus.fetchPlayStatusEntries();
-            mc.execute(() -> updatePlayStatusEntries(requestId, entries));
-        });
+        playStatus.fetchPlayStatusEntriesAsync(entries -> updatePlayStatusEntries(requestId, entries));
     }
 
     @Unique

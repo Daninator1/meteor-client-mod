@@ -117,7 +117,7 @@ public class ServerFeaturesTab extends Tab {
                     .description("Whether to enable server syncing.")
                     .defaultValue(false)
                     .onChanged(enabled -> ServerSync.get().setEnabled(enabled))
-                    .onModuleActivated(booleanSetting -> booleanSetting.set(ServerSync.get().connection() != null))
+                    .onModuleActivated(booleanSetting -> booleanSetting.set(ServerSync.get().isEnabled()))
                     .build()
             );
         }

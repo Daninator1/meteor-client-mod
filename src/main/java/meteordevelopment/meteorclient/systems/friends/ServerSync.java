@@ -78,7 +78,11 @@ public class ServerSync extends System<ServerSync> {
 
     public @Nullable Connection connection() {
         Connection current = this.settings;
-        return current.enabled ? current : null;
+        return current.enabled && !current.server.isBlank() ? current : null;
+    }
+
+    public boolean isEnabled() {
+        return this.settings.enabled;
     }
 
     public String server() {
@@ -125,14 +129,13 @@ public class ServerSync extends System<ServerSync> {
     }
 
     public Optional<SyncedServerInfo[]> getServers(Connection connection) {
-        if (connection != connection()) return Optional.empty();
+        if (connection == null || connection != connection()) return Optional.empty();
         try {
             HttpResponse<SyncedServerInfo[]> httpResponse = Http
                 .get(connection.server + "/server")
-                .timeout(REQUEST_TIMEOUT)
                 .apiKey(connection.apiKey)
                 .exceptionHandler(e -> LOG.error("Failed to fetch synced servers", e))
-                .sendJsonResponse(SyncedServerInfo[].class);
+                .sendJsonResponse(SyncedServerInfo[].class, REQUEST_TIMEOUT);
 
             if (httpResponse.statusCode() != Http.SUCCESS) {
                 LOG.warn("Failed to fetch synced servers: HTTP status {}", httpResponse.statusCode());
@@ -255,11 +258,10 @@ public class ServerSync extends System<ServerSync> {
     private boolean sendChange(String action, Supplier<Http.Request> request, String key) {
         try {
             int status = request.get()
-                .timeout(REQUEST_TIMEOUT)
                 .apiKey(key)
                 .exceptionHandler(e -> LOG.error("Failed to " + action + " synced server", e))
-                .sendResponse().statusCode();
-            if (status >= 200 && status < 300) return true;
+                .sendResponse(REQUEST_TIMEOUT).statusCode();
+            if (status >= 200 && status < 300 || action.equals("delete") && status == Http.NOT_FOUND) return true;
             LOG.warn("Failed to {} synced server: HTTP status {}", action, status);
         } catch (Exception e) {
             LOG.error("Failed to " + action + " synced server", e);

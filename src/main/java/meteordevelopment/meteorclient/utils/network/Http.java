@@ -20,7 +20,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Date;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
@@ -125,10 +128,31 @@ public class Http {
         }
 
         private <T> HttpResponse<T> _sendResponse(String accept, HttpResponse.BodyHandler<T> responseBodyHandler) {
+            return _sendResponse(accept, responseBodyHandler, null);
+        }
+
+        private <T> HttpResponse<T> _sendResponse(String accept, HttpResponse.BodyHandler<T> responseBodyHandler, @Nullable Duration fullResponseTimeout) {
             builder.header("Accept", accept);
             if (method != null) builder.method(method.name(), HttpRequest.BodyPublishers.noBody());
+            if (fullResponseTimeout != null) builder.timeout(fullResponseTimeout);
 
             HttpRequest request = builder.build();
+
+            if (fullResponseTimeout != null) {
+                var response = CLIENT.sendAsync(request, responseBodyHandler);
+                try {
+                    return response.get(fullResponseTimeout.toNanos(), TimeUnit.NANOSECONDS);
+                } catch (InterruptedException e) {
+                    response.cancel(true);
+                    Thread.currentThread().interrupt();
+                    exceptionHandler.accept(e);
+                    return new FailedHttpResponse<>(request, e);
+                } catch (TimeoutException | ExecutionException e) {
+                    response.cancel(true);
+                    exceptionHandler.accept(e);
+                    return new FailedHttpResponse<>(request, e);
+                }
+            }
 
             try {
                 return CLIENT.send(request, responseBodyHandler);
@@ -182,6 +206,13 @@ public class Http {
         @Nullable
         public <T> T sendJson(Type type) {
             return _send("application/json", JsonBodyHandler.ofJson(GSON, type));
+        }
+
+        @Nullable
+        public <T> T sendJson(Type type, Duration fullResponseTimeout) {
+            // Java 25's request timeout does not cover a stalled response body.
+            HttpResponse<String> response = _sendResponse("application/json", HttpResponse.BodyHandlers.ofString(), fullResponseTimeout);
+            return response.statusCode() == SUCCESS ? GSON.fromJson(response.body(), type) : null;
         }
 
         public <T> HttpResponse<T> sendJsonResponse(Type type) {

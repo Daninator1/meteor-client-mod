@@ -21,10 +21,14 @@ import meteordevelopment.orbit.EventHandler;
 import net.minecraft.nbt.CompoundTag;
 import org.jspecify.annotations.Nullable;
 
+import java.time.Duration;
+import java.util.function.Consumer;
+
 import static meteordevelopment.meteorclient.MeteorClient.LOG;
 import static meteordevelopment.meteorclient.MeteorClient.mc;
 
 public class PlayStatus extends System<PlayStatus> {
+    private static final Duration GET_TIMEOUT = Duration.ofSeconds(5);
 
     public boolean enabled = false;
     public String name = "";
@@ -102,11 +106,29 @@ public class PlayStatus extends System<PlayStatus> {
     }
 
     public PlayStatusEntry[] fetchPlayStatusEntries() {
+        return fetchPlayStatusEntries(this.server, this.apiKey);
+    }
+
+    public void fetchPlayStatusEntriesAsync(Consumer<PlayStatusEntry[]> onResult) {
+        String server = this.server;
+        String apiKey = this.apiKey;
+
+        MeteorExecutor.execute(() -> {
+            PlayStatusEntry[] entries = fetchPlayStatusEntries(server, apiKey);
+            mc.execute(() -> {
+                if (this.enabled && server.equals(this.server) && apiKey.equals(this.apiKey)) {
+                    onResult.accept(entries);
+                }
+            });
+        });
+    }
+
+    private PlayStatusEntry[] fetchPlayStatusEntries(String server, String apiKey) {
         try {
             JsonElement response = Http
                 .get(server + "/playstatus")
-                .apiKey(this.apiKey)
-                .sendJson(JsonElement.class);
+                .apiKey(apiKey)
+                .sendJson(JsonElement.class, GET_TIMEOUT);
 
             return PlayStatusEntry.parseResponse(response);
         } catch (Exception e) {

@@ -18,6 +18,7 @@ import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Date;
 import java.util.concurrent.ExecutionException;
@@ -215,13 +216,20 @@ public class Http {
 
         @Nullable
         public <T> T sendJson(Type type, Duration fullResponseTimeout) {
-            // Java 25's request timeout does not cover a stalled response body.
-            HttpResponse<String> response = _sendResponse("application/json", HttpResponse.BodyHandlers.ofString(), fullResponseTimeout);
-            return response.statusCode() == SUCCESS ? GSON.fromJson(response.body(), type) : null;
+            return this.<T>sendJsonResponse(type, fullResponseTimeout).body();
         }
 
         public <T> HttpResponse<T> sendJsonResponse(Type type) {
             return _sendResponse("*/*", JsonBodyHandler.ofJson(GSON, type));
+        }
+
+        public <T> HttpResponse<T> sendJsonResponse(Type type, Duration fullResponseTimeout) {
+            // Buffer the body so the request deadline also covers a stalled response body.
+            return _sendResponse("application/json", response -> {
+                if (response.statusCode() != SUCCESS) return HttpResponse.BodySubscribers.replacing(null);
+                return HttpResponse.BodySubscribers.mapping(HttpResponse.BodySubscribers.ofString(StandardCharsets.UTF_8),
+                    json -> GSON.fromJson(json, type));
+            }, fullResponseTimeout);
         }
     }
 

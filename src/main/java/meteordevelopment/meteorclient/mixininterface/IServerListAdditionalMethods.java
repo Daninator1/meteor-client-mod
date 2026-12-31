@@ -13,7 +13,7 @@ import java.util.stream.Stream;
 
 public interface IServerListAdditionalMethods {
     @Nullable
-    ServerData meteor$get(UUID id);
+    ServerData meteor$get(UUID id, String scope);
 
     Stream<ServerData> meteor$stream();
 }

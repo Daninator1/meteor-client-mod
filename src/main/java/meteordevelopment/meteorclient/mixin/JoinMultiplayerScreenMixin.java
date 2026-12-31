@@ -9,7 +9,6 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import meteordevelopment.meteorclient.gui.GuiThemes;
-import meteordevelopment.meteorclient.mixininterface.IServerListAdditionalMethods;
 import meteordevelopment.meteorclient.mixininterface.ISyncedServerData;
 import meteordevelopment.meteorclient.systems.config.Config;
 import meteordevelopment.meteorclient.systems.friends.ServerSync;
@@ -36,7 +35,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.*;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -132,17 +132,15 @@ public abstract class JoinMultiplayerScreenMixin extends Screen {
         ServerSync sync = ServerSync.get();
         serverSyncRequestId = null;
         serverSyncLoading = false;
-        if (!sync.enabled) return;
+        ServerSync.Connection connection = sync.connection();
+        if (connection == null) return;
 
         UUID requestId = UUID.randomUUID();
         serverSyncRequestId = requestId;
         serverSyncLoading = true;
-        String server = sync.server;
-        String apiKey = sync.apiKey;
-
         sync.execute(() -> {
-            Optional<SyncedServerInfo[]> response = sync.getServers(server, apiKey);
-            mc.execute(() -> finishServerSync(requestId, sync, server, apiKey, response));
+            Optional<SyncedServerInfo[]> response = sync.getServers(connection);
+            mc.execute(() -> finishServerSync(requestId, sync, connection, response));
         });
 
         CompletableFuture.delayedExecutor(SERVER_SYNC_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
@@ -161,16 +159,16 @@ public abstract class JoinMultiplayerScreenMixin extends Screen {
     }
 
     @Unique
-    private void finishServerSync(UUID requestId, ServerSync sync, String server, String apiKey, Optional<SyncedServerInfo[]> response) {
+    private void finishServerSync(UUID requestId, ServerSync sync, ServerSync.Connection connection, Optional<SyncedServerInfo[]> response) {
         if (!isCurrentServerSyncRequest(requestId)) return;
 
-        if (!sync.enabled) {
+        if (sync.connection() == null) {
             serverSyncLoading = false;
             setServerListLoading(false);
             return;
         }
 
-        if (!Objects.equals(sync.server, server) || !Objects.equals(sync.apiKey, apiKey)) {
+        if (sync.connection() != connection) {
             finishServerSyncWithWarning("Sync settings changed");
             return;
         }
@@ -180,7 +178,7 @@ public abstract class JoinMultiplayerScreenMixin extends Screen {
             return;
         }
 
-        updateServers(response.get());
+        ServerSync.reconcile(this.servers, response.get(), connection.scope());
 
         ServerSelectionList selectionList = ((JoinMultiplayerScreenAccessor) this).meteor$getServerSelectionList();
         if (selectionList != null) selectionList.updateOnlineServers(this.servers);
@@ -218,36 +216,6 @@ public abstract class JoinMultiplayerScreenMixin extends Screen {
         selectionList.active = !loading;
     }
 
-    @Unique
-    private void updateServers(SyncedServerInfo[] syncedServerInfos) {
-        // add or update servers
-        for (SyncedServerInfo syncedServerInfo : syncedServerInfos) {
-            var existingServerInfo = ((IServerListAdditionalMethods) this.servers).meteor$get(syncedServerInfo.id);
-
-            if (existingServerInfo != null) {
-                existingServerInfo.name = syncedServerInfo.name;
-                existingServerInfo.ip = syncedServerInfo.address;
-            } else {
-                ServerData newServerInfo = new ServerData(syncedServerInfo.name, syncedServerInfo.address, ServerData.Type.OTHER);
-                ((ISyncedServerData) newServerInfo).meteor$setId(syncedServerInfo.id);
-                this.servers.add(newServerInfo, false);
-            }
-        }
-
-        // remove servers
-        var localServersToDelete = new ArrayList<ServerData>();
-        ((IServerListAdditionalMethods) this.servers).meteor$stream().forEach(localServerInfo -> {
-            var localServerId = ((ISyncedServerData) localServerInfo).meteor$getId();
-            if (localServerId == null) return;
-            if (Arrays.stream(syncedServerInfos).noneMatch(syncedServerInfo -> syncedServerInfo.id.equals(localServerId))) {
-                localServersToDelete.add(localServerInfo);
-            }
-        });
-        localServersToDelete.forEach(this.servers::remove);
-
-        this.servers.save();
-    }
-
     @WrapOperation(method = "addServerCallback", at = @At(
         value = "INVOKE",
         target = "Lnet/minecraft/client/multiplayer/ServerData;copyNameIconFrom(Lnet/minecraft/client/multiplayer/ServerData;)V"
@@ -256,7 +224,7 @@ public abstract class JoinMultiplayerScreenMixin extends Screen {
         original.call(savedServer, addedServer);
 
         UUID id = ((ISyncedServerData) addedServer).meteor$getId();
-        if (id != null) ((ISyncedServerData) savedServer).meteor$setId(id);
+        if (id != null) ((ISyncedServerData) savedServer).meteor$copySyncFrom(addedServer);
     }
 
     @Inject(method = "editServerCallback", at = @At(
@@ -264,7 +232,7 @@ public abstract class JoinMultiplayerScreenMixin extends Screen {
         target = "Lnet/minecraft/client/multiplayer/ServerList;save()V"
     ))
     private void onSaveEditedServer(boolean confirmed, CallbackInfo ci, @Local ServerData savedServer) {
-        ((ISyncedServerData) savedServer).meteor$setId(((ISyncedServerData) this.editingServer).meteor$getId());
+        ((ISyncedServerData) savedServer).meteor$copySyncFrom(this.editingServer);
     }
 
     @Inject(method = "deleteCallback", at = @At(
@@ -272,11 +240,7 @@ public abstract class JoinMultiplayerScreenMixin extends Screen {
         target = "Lnet/minecraft/client/multiplayer/ServerList;remove(Lnet/minecraft/client/multiplayer/ServerData;)V"
     ))
     private void onRemoveEntry(boolean confirmed, CallbackInfo ci, @Local ServerSelectionList.OnlineServerEntry entry) {
-        ServerSync sync = ServerSync.get();
-        if (!sync.enabled) return;
-
-        UUID id = ((ISyncedServerData) entry.getServerData()).meteor$getId();
-        if (id != null) sync.removeServer(id);
+        ServerSync.get().removeServer(entry.getServerData());
     }
 
     @Unique

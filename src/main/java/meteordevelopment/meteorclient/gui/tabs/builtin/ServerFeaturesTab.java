@@ -31,11 +31,13 @@ public class ServerFeaturesTab extends Tab {
 
     private static class PlayStatusScreen extends WindowTabScreen {
         private final Settings settings;
+        private boolean initializingSettings = true;
 
         public PlayStatusScreen(GuiTheme theme, Tab tab) {
             super(theme, tab);
             this.settings = this.createSettings();
             this.settings.onActivated();
+            this.initializingSettings = false;
         }
 
         private Settings createSettings() {
@@ -52,15 +54,13 @@ public class ServerFeaturesTab extends Tab {
                     .name("server")
                     .description("The server to use for play status.")
                     .onChanged(server -> {
+                        if (initializingSettings) return;
                         var playStatus = PlayStatus.get();
                         playStatus.server = server;
                         playStatus.onSettingsChanged();
-                        ServerSync.get().server = server;
+                        ServerSync.get().setServer(server);
                     })
-                    .onModuleActivated(stringSetting -> {
-                        stringSetting.set(PlayStatus.get().server);
-                        stringSetting.set(ServerSync.get().server);
-                    })
+                    .onModuleActivated(setting -> setting.set(showSyncConnection() ? ServerSync.get().server() : PlayStatus.get().server))
                     .build()
             );
 
@@ -69,17 +69,20 @@ public class ServerFeaturesTab extends Tab {
                     .name("api-key")
                     .description("The API key to use for the server.")
                     .onChanged(apiKey -> {
+                        if (initializingSettings) return;
                         var playStatus = PlayStatus.get();
                         playStatus.apiKey = apiKey;
                         playStatus.onSettingsChanged();
-                        ServerSync.get().apiKey = apiKey;
+                        ServerSync.get().setApiKey(apiKey);
                     })
-                    .onModuleActivated(stringSetting -> {
-                        stringSetting.set(PlayStatus.get().apiKey);
-                        stringSetting.set(ServerSync.get().apiKey);
-                    })
+                    .onModuleActivated(setting -> setting.set(showSyncConnection() ? ServerSync.get().apiKey() : PlayStatus.get().apiKey))
                     .build()
             );
+        }
+
+        private boolean showSyncConnection() {
+            ServerSync sync = ServerSync.get();
+            return !sync.server().isBlank() && (sync.isEnabled() || PlayStatus.get().server.isBlank());
         }
 
         private void createPlayStatusSettings(SettingGroup sgPlayStatus) {
@@ -89,6 +92,7 @@ public class ServerFeaturesTab extends Tab {
                     .description("Whether to enable sending/receiving play status.")
                     .defaultValue(false)
                     .onChanged(enabled -> {
+                        if (initializingSettings) return;
                         var playStatus = PlayStatus.get();
                         playStatus.enabled = enabled;
                         playStatus.onSettingsChanged();
@@ -102,6 +106,7 @@ public class ServerFeaturesTab extends Tab {
                     .name("name")
                     .description("Your name.")
                     .onChanged(name -> {
+                        if (initializingSettings) return;
                         var playStatus = PlayStatus.get();
                         playStatus.name = name;
                         playStatus.onSettingsChanged();
@@ -128,8 +133,8 @@ public class ServerFeaturesTab extends Tab {
                     .name("enabled")
                     .description("Whether to enable server syncing.")
                     .defaultValue(false)
-                    .onChanged(enabled -> ServerSync.get().enabled = enabled)
-                    .onModuleActivated(booleanSetting -> booleanSetting.set(ServerSync.get().enabled))
+                    .onChanged(enabled -> ServerSync.get().setEnabled(enabled))
+                    .onModuleActivated(booleanSetting -> booleanSetting.set(ServerSync.get().isEnabled()))
                     .build()
             );
         }

@@ -8,6 +8,7 @@ package meteordevelopment.meteorclient.mixin;
 import meteordevelopment.meteorclient.mixininterface.ISyncedServerData;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -28,7 +29,11 @@ public class ServerDataMixin implements ISyncedServerData {
     private static Logger LOGGER;
 
     @Unique
-    private UUID id;
+    private @Nullable UUID id;
+    @Unique
+    private @Nullable String syncScope;
+    @Unique
+    private boolean syncPending;
 
     @Inject(method = "write", at = @At("TAIL"))
     private void onToNbt(CallbackInfoReturnable<CompoundTag> cir) {
@@ -36,7 +41,8 @@ public class ServerDataMixin implements ISyncedServerData {
 
         if (this.id != null) {
             nbtCompound.putString("id", this.id.toString());
-
+            if (this.syncScope != null) nbtCompound.putString("meteorSyncScope", this.syncScope);
+            if (this.syncPending) nbtCompound.putBoolean("meteorSyncPending", true);
         }
     }
 
@@ -47,7 +53,8 @@ public class ServerDataMixin implements ISyncedServerData {
         tag.getString("id").ifPresent(
             value -> {
                 try {
-                    ((ISyncedServerData) serverData).meteor$setId(UUID.fromString(value));
+                    String scope = tag.getString("meteorSyncScope").orElse(null);
+                    ((ISyncedServerData) serverData).meteor$setSync(UUID.fromString(value), scope, tag.getBooleanOr("meteorSyncPending", false));
                 } catch (IllegalArgumentException illegalArgumentException) {
                     LOGGER.warn("Malformed server id", illegalArgumentException);
                 }
@@ -57,17 +64,29 @@ public class ServerDataMixin implements ISyncedServerData {
 
     @Inject(method = "copyFrom", at = @At("TAIL"))
     private void onCopyFrom(ServerData other, CallbackInfo ci) {
-        this.id = ((ISyncedServerData) other).meteor$getId();
+        meteor$copySyncFrom(other);
     }
 
     @Override
-    public UUID meteor$getId() {
+    public @Nullable UUID meteor$getId() {
         return id;
     }
 
     @Override
-    public void meteor$setId(UUID id) {
+    public @Nullable String meteor$getSyncScope() {
+        return syncScope;
+    }
+
+    @Override
+    public boolean meteor$isSyncPending() {
+        return syncPending;
+    }
+
+    @Override
+    public void meteor$setSync(@Nullable UUID id, @Nullable String scope, boolean pending) {
         this.id = id;
+        this.syncScope = id != null ? scope : null;
+        this.syncPending = this.syncScope != null && pending;
     }
 }
 
